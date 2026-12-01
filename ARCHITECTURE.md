@@ -111,9 +111,3 @@ $$\text{TEDS}(T_a, T_b) = 1 - \frac{\text{EditDist}(T_a, T_b)}{\max\big(|T_a|, |
 where $|T|$ is the node cardinality of tree $T$ and $\text{EditDist}$ is the minimum cost of node insertions, deletions, and tag/content substitutions.
 
 ---
-
-## Hardware & Memory Constraints (RTX 3050 — 6 GB VRAM)
-
-To execute multi-stage vision pipelines within a $6\text{ GB}$ VRAM ceiling without Out-Of-Memory (OOM) faults:
-1. **Half-Precision Execution (`FP16`):** Model weights and activations run in IEEE 754 `float16`, halving activation tensor memory footprint.
-2. **Sequential Stage Lifecycle:** Stage 1 (Layout YOLO) and Stage 3 (Table Transformer) execute sequentially with explicit cache clearing (`torch.cuda.empty_cache()`), keeping peak VRAM usage below $3.2\text{ GB}$.
