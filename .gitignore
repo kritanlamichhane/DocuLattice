@@ -9,3 +9,4 @@ data/
 *.bin
 *.safetensors
 .env
+models/
