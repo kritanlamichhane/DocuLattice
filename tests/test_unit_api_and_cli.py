@@ -50,6 +50,9 @@ class _DummyPipeline:
                             markdown="# DocuLattice",
                         )
                     ],
+                    preview_data_url=(
+                        "data:image/jpeg;base64,stub" if include_previews else None
+                    ),
                 )
             ],
             full_markdown="# DocuLattice",
@@ -113,6 +116,22 @@ def test_fastapi_endpoints() -> None:
     )
     assert ok_md.status_code == 200
     assert ok_md.text == "# DocuLattice"
+
+    ok_preview = client.post(
+        "/api/v1/parse?include_previews=true",
+        files={"file": ("doc.png", b"pngbytes", "image/png")},
+    )
+    assert ok_preview.status_code == 200
+    assert ok_preview.json()["pages"][0]["preview_data_url"] == "data:image/jpeg;base64,stub"
+
+
+def test_frontend_routes() -> None:
+    client = TestClient(app)
+    root = client.get("/")
+    assert root.status_code == 200
+    assert "DocuLattice" in root.text
+    assert client.get("/static/styles.css").status_code == 200
+    assert client.get("/static/app.js").status_code == 200
 
 
 def test_cli_parse_and_eval_teds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

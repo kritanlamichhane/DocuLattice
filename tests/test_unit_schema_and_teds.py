@@ -48,9 +48,13 @@ def test_document_serializer_and_json_export(tmp_path: Path) -> None:
         ]
     }
 
-    schema = DocumentSerializer.serialize("sample.pdf", pages, parsed_pages)
+    schema = DocumentSerializer.serialize(
+        "sample.pdf", pages, parsed_pages, include_previews=True
+    )
     assert isinstance(schema, DocumentSchema)
     assert schema.total_pages == 1
+    assert schema.pages[0].preview_data_url is not None
+    assert schema.pages[0].preview_data_url.startswith("data:image/jpeg;base64,")
     assert schema.pages[0].blocks[0].confidence == 0.9877
     assert "# DocuLattice" in schema.full_markdown
     assert "<table><tbody><tr><td>42</td></tr></tbody></table>" in schema.full_markdown

@@ -41,19 +41,37 @@ python -m src.cli eval-teds pred.html gt.html --structure-only
 
 If installed via `pip install -e .`, you can invoke `doculattice` directly instead of `python -m src.cli`.
 
-## FastAPI Service
+## Web UI & FastAPI Service
 
-Start the inference server:
+Start the combined Web UI and API server:
 
 ```bash
 uvicorn api.main:app --host 0.0.0.0 --port 8000
 ```
 
+Then open:
+
+* **Interactive Web UI:** `http://127.0.0.1:8000/` — Upload a PDF or image, filter pages, inspect interactive reading-order bounding-box overlays, preview reconstructed HTML tables, and download Markdown or JSON.
+* **Swagger API Docs:** `http://127.0.0.1:8000/docs`
+
 Available endpoints:
 
+* `GET /` — Built-in single-page Web UI (`frontend/index.html`).
 * `GET /health` — Service liveness and pipeline readiness status.
-* `POST /api/v1/parse?pages=1-3` — Upload a PDF or image (`multipart/form-data` field `file`) and receive a `DocumentSchema` JSON response.
+* `POST /api/v1/parse?pages=1-3&include_previews=false` — Upload a PDF or image (`multipart/form-data` field `file`) and receive a `DocumentSchema` JSON response.
 * `POST /api/v1/parse/markdown?pages=1-3` — Upload a PDF or image and receive `text/markdown` directly.
+
+## Docker Deployment
+
+Build and run the single-container Web UI + FastAPI app (works on Render, Railway, Cloud Run, Fly.io, Hugging Face Spaces, or any VPS):
+
+```bash
+docker build -t doculattice .
+docker run -p 8000:8000 -v doculattice_models:/app/models doculattice
+```
+
+> [!TIP]
+> Platforms that inject `PORT` (for example `PORT=7860` on Hugging Face Spaces Docker) are automatically picked up by the container entrypoint. Mount `/app/models` as a persistent volume so downloaded Hugging Face weights are cached across restarts.
 
 ### Environment Configuration
 
