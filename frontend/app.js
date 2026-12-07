@@ -1,15 +1,15 @@
 const CLASS_COLORS = {
-  "Title": "#ff8c00",
-  "Section-header": "#ffc800",
-  "Text": "#3cb44b",
-  "List-item": "#4682b4",
-  "Table": "#e632f0",
-  "Picture": "#0078ff",
-  "Caption": "#00c8c8",
-  "Formula": "#e6194b",
-  "Footnote": "#969696",
-  "Page-header": "#7c8594",
-  "Page-footer": "#7c8594",
+  "Title": "#8b5e34",
+  "Section-header": "#9b7433",
+  "Text": "#2d6a4f",
+  "List-item": "#355070",
+  "Table": "#6d597a",
+  "Picture": "#1d4e89",
+  "Caption": "#4a6fa5",
+  "Formula": "#9e2a2b",
+  "Footnote": "#6b655c",
+  "Page-header": "#7f7970",
+  "Page-footer": "#7f7970",
 };
 
 const ALLOWED_TABLE_TAGS = new Set(["TABLE", "THEAD", "TBODY", "TFOOT", "TR", "TH", "TD"]);

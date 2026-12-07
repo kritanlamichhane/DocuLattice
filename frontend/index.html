@@ -3,25 +3,33 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DocuLattice — Spatial Document &amp; Table Parser</title>
+  <title>DocuLattice — Spatial Document &amp; Table Atelier</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <div class="brand-mark" aria-hidden="true">DL</div>
-      <div>
+      <div class="brand-mark" aria-hidden="true">
+        <span>D</span><span class="mark-rule"></span><span>L</span>
+      </div>
+      <div class="brand-copy">
+        <span class="eyebrow">Document Intelligence</span>
         <h1>DocuLattice</h1>
-        <p class="subtitle">Spatial Layout Parsing &amp; Hierarchical Table Reconstruction</p>
       </div>
     </div>
     <div class="topbar-actions">
-      <span id="healthBadge" class="status-pill status-loading">Checking API...</span>
-      <a href="/docs" target="_blank" rel="noopener" class="btn btn-ghost">API Docs</a>
+      <span id="healthBadge" class="status-pill status-loading">Checking API</span>
+      <a href="/docs" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">API Reference</a>
     </div>
   </header>
 
   <main class="container">
+    <section class="intro-strip">
+      <p class="intro-lead">
+        Spatial layout segmentation, reading-order reconstruction, and hierarchical table extraction.
+      </p>
+    </section>
+
     <section class="upload-panel card">
       <form id="parseForm" class="upload-form">
         <label id="dropZone" class="drop-zone" for="fileInput">
@@ -32,8 +40,9 @@
             hidden
           />
           <div class="drop-zone-inner">
-            <strong id="fileLabel">Drop a PDF or document image here, or click to browse</strong>
-            <span>Supports .pdf, .png, .jpg, .tiff, .webp, .bmp (max 25 MB default)</span>
+            <span class="drop-kicker">Source Document</span>
+            <strong id="fileLabel">Select or drop a PDF or archival image</strong>
+            <span class="drop-hint">PDF, PNG, JPG, TIFF, WEBP, BMP &middot; Up to 25 MB</span>
           </div>
         </label>
 
@@ -48,16 +57,16 @@
             />
           </label>
           <label class="field">
-            <span>Pages (optional)</span>
+            <span>Page Range</span>
             <input
               id="pagesInput"
               type="text"
-              placeholder="e.g. 1-3,5"
+              placeholder="All (e.g. 1-3,5)"
               autocomplete="off"
             />
           </label>
           <button id="parseBtn" type="submit" class="btn btn-primary" disabled>
-            Parse Document
+            Analyze Document
           </button>
         </div>
       </form>
@@ -74,7 +83,7 @@
           </div>
           <label class="toggle-label">
             <input id="overlayToggle" type="checkbox" checked />
-            <span>Show Overlays</span>
+            <span>Layout Overlays</span>
           </label>
         </div>
 
@@ -91,14 +100,14 @@
       <div class="output-pane card">
         <div class="pane-header">
           <div class="tabs" role="tablist">
-            <button type="button" class="tab active" data-tab="blocks">Blocks &amp; Tables</button>
+            <button type="button" class="tab active" data-tab="blocks">Structure &amp; Tables</button>
             <button type="button" class="tab" data-tab="markdown">Markdown</button>
-            <button type="button" class="tab" data-tab="json">JSON</button>
+            <button type="button" class="tab" data-tab="json">Schema JSON</button>
           </div>
           <div class="export-actions">
             <button id="copyBtn" type="button" class="btn btn-ghost btn-sm">Copy</button>
-            <button id="downloadMdBtn" type="button" class="btn btn-ghost btn-sm">.md</button>
-            <button id="downloadJsonBtn" type="button" class="btn btn-ghost btn-sm">.json</button>
+            <button id="downloadMdBtn" type="button" class="btn btn-ghost btn-sm">Export .md</button>
+            <button id="downloadJsonBtn" type="button" class="btn btn-ghost btn-sm">Export .json</button>
           </div>
         </div>
 
