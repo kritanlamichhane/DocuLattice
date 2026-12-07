@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "doculattice"
+version = "1.0.0"
+description = "Spatial Document Layout Parsing and Hierarchical Table Structure Reconstruction"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "ultralytics>=8.3.0",
+    "paddlepaddle>=3.0.0",
+    "paddleocr>=3.4.0",
+    "transformers>=4.45.0",
+    "timm>=1.0.0",
+    "opencv-python-headless>=4.10.0",
+    "pymupdf>=1.24.0",
+    "pillow>=10.4.0",
+    "numpy>=1.26.0",
+    "beautifulsoup4>=4.12.0",
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "pydantic>=2.9.0",
+    "python-multipart>=0.0.12",
+    "typer>=0.12.0",
+    "rich>=13.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+doculattice = "src.cli:app"
+
+[tool.setuptools.packages.find]
+include = ["api*", "src*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_unit_*.py"]
+addopts = "-q"
