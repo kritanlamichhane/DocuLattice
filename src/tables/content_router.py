@@ -11,7 +11,7 @@ import numpy as np
 from paddleocr import PaddleOCR
 
 from src.layout.detector import LayoutBlock
-from src.layout.pdf_loader import PageImage
+from src.layout.pdf_loader import NativeWord, PageImage
 from src.tables.table_parser import ParsedTable, TableStructureParser, WordToken
 
 logger = logging.getLogger(__name__)
@@ -84,6 +84,8 @@ class MultiModalContentRouter:
         table_parser: Optional[TableStructureParser] = None,
         containment_threshold: float = 0.50,
         crop_padding: int = 6,
+        use_native_pdf_text: bool = True,
+        lazy_ocr: bool = False,
     ) -> None:
         """Initializes the OCR engine and table structure parser.
 
@@ -93,20 +95,38 @@ class MultiModalContentRouter:
             containment_threshold: Minimum Intersection-over-Line-Area ratio required
                 to assign a recognized OCR line to a LayoutBlock.
             crop_padding: Pixel margin added when cropping table blocks for structure parsing.
+            use_native_pdf_text: If True, uses PyMuPDF native word spans when available
+                instead of running OCR on born-digital PDF pages.
+            lazy_ocr: If True, defers PaddleOCR initialization until an OCR pass is needed.
         """
+        self.lang = lang
         self.containment_threshold = containment_threshold
         self.crop_padding = crop_padding
+        self.use_native_pdf_text = use_native_pdf_text
+        self._ocr: Optional[PaddleOCR] = None
 
         logging.getLogger("ppocr").setLevel(logging.ERROR)
-        logger.info("Initializing PaddleOCR engine (lang='%s')", lang)
-        self.ocr = PaddleOCR(
-            lang=lang,
-            use_doc_orientation_classify=False,
-            use_doc_unwarping=False,
-            use_textline_orientation=False,
-            enable_mkldnn=False,
-        )
+        if not lazy_ocr:
+            self._get_ocr()
         self.table_parser = table_parser or TableStructureParser()
+
+    def _get_ocr(self) -> PaddleOCR:
+        """Lazily instantiates and caches the PaddleOCR engine."""
+        if self._ocr is None:
+            logger.info("Initializing PaddleOCR engine (lang='%s')", self.lang)
+            self._ocr = PaddleOCR(
+                lang=self.lang,
+                use_doc_orientation_classify=False,
+                use_doc_unwarping=False,
+                use_textline_orientation=False,
+                enable_mkldnn=False,
+            )
+        return self._ocr
+
+    @property
+    def ocr(self) -> PaddleOCR:
+        """Returns the active PaddleOCR instance, initializing it if needed."""
+        return self._get_ocr()
 
     def parse_page(
         self,
@@ -131,8 +151,29 @@ class MultiModalContentRouter:
         if fig_out_dir is not None:
             fig_out_dir.mkdir(parents=True, exist_ok=True)
 
-        page_lines = self._run_full_page_ocr(page.image)
-        block_lines = self._assign_lines_to_blocks(page_lines, ordered_blocks)
+        use_native = self.use_native_pdf_text and bool(page.native_words)
+        if use_native:
+            native_lines = self._native_words_to_lines(page.native_words)
+            block_lines = self._assign_lines_to_blocks(native_lines, ordered_blocks)
+            block_native_words = self._assign_native_words_to_blocks(
+                page.native_words, ordered_blocks
+            )
+            # Fall back to OCR if any text/table/formula block has zero native words
+            needs_ocr = any(
+                (b.label in TEXT_LABELS or b.label in {"Formula", "Table"})
+                and not block_lines.get(b.block_id)
+                for b in ordered_blocks
+            )
+            if needs_ocr:
+                ocr_lines = self._run_full_page_ocr(page.image)
+                ocr_block_lines = self._assign_lines_to_blocks(ocr_lines, ordered_blocks)
+                for b in ordered_blocks:
+                    if not block_lines.get(b.block_id):
+                        block_lines[b.block_id] = ocr_block_lines.get(b.block_id, [])
+        else:
+            page_lines = self._run_full_page_ocr(page.image)
+            block_lines = self._assign_lines_to_blocks(page_lines, ordered_blocks)
+            block_native_words = {}
 
         parsed_blocks: list[ParsedBlock] = []
         for block in ordered_blocks:
@@ -145,9 +186,15 @@ class MultiModalContentRouter:
                 crop_y2 = min(page.height, block.bbox[3] + self.crop_padding)
                 table_crop = page.image[crop_y1:crop_y2, crop_x1:crop_x2].copy()
 
-                word_tokens = self._lines_to_crop_word_tokens(
-                    assigned, crop_origin=(crop_x1, crop_y1)
-                )
+                native_for_table = block_native_words.get(block.block_id, [])
+                if native_for_table:
+                    word_tokens = self._native_words_to_crop_tokens(
+                        native_for_table, crop_origin=(crop_x1, crop_y1)
+                    )
+                else:
+                    word_tokens = self._lines_to_crop_word_tokens(
+                        assigned, crop_origin=(crop_x1, crop_y1)
+                    )
                 parsed_table = self.table_parser.parse(table_crop, word_tokens)
                 parsed_blocks.append(
                     ParsedBlock(
@@ -258,6 +305,60 @@ class MultiModalContentRouter:
                 assigned[best_block_id].append(line)
 
         return assigned
+
+    @staticmethod
+    def _native_words_to_lines(native_words: list[NativeWord]) -> list[_PageOCRLine]:
+        """Groups PyMuPDF NativeWord tokens by (block_no, line_no) into line boxes."""
+        grouped: dict[tuple[int, int], list[NativeWord]] = {}
+        for word in native_words:
+            grouped.setdefault((word.block_no, word.line_no), []).append(word)
+
+        lines: list[_PageOCRLine] = []
+        for words in grouped.values():
+            ordered = sorted(words, key=lambda w: w.bbox[0])
+            text = " ".join(w.text for w in ordered).strip()
+            if not text:
+                continue
+            bbox = (
+                min(w.bbox[0] for w in ordered),
+                min(w.bbox[1] for w in ordered),
+                max(w.bbox[2] for w in ordered),
+                max(w.bbox[3] for w in ordered),
+            )
+            lines.append(_PageOCRLine(text=text, confidence=1.0, bbox=bbox))
+        return lines
+
+    def _assign_native_words_to_blocks(
+        self, native_words: list[NativeWord], blocks: list[LayoutBlock]
+    ) -> dict[int, list[NativeWord]]:
+        """Maps native PDF words to their best-overlapping LayoutBlock."""
+        assigned: dict[int, list[NativeWord]] = {b.block_id: [] for b in blocks}
+        for word in native_words:
+            best_block_id: Optional[int] = None
+            best_ratio = 0.0
+            for block in blocks:
+                ratio = self._intersection_over_line_area(word.bbox, block.bbox)
+                if ratio > best_ratio:
+                    best_ratio = ratio
+                    best_block_id = block.block_id
+            if best_block_id is not None and best_ratio >= self.containment_threshold:
+                assigned[best_block_id].append(word)
+        return assigned
+
+    @staticmethod
+    def _native_words_to_crop_tokens(
+        words: list[NativeWord], crop_origin: tuple[int, int]
+    ) -> list[WordToken]:
+        """Converts page-level NativeWord tokens into crop-relative WordTokens."""
+        ox, oy = crop_origin
+        tokens: list[WordToken] = []
+        for word in words:
+            wx1 = max(0, word.bbox[0] - ox)
+            wy1 = max(0, word.bbox[1] - oy)
+            wx2 = max(wx1 + 1, word.bbox[2] - ox)
+            wy2 = max(wy1 + 1, word.bbox[3] - oy)
+            tokens.append(WordToken(text=word.text, confidence=1.0, bbox=(wx1, wy1, wx2, wy2)))
+        return tokens
 
     @staticmethod
     def _lines_to_crop_word_tokens(

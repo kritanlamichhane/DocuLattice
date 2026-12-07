@@ -1,8 +1,18 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 import cv2
 import numpy as np
 import pymupdf  # PyMuPDF (fitz)
+
+
+@dataclass(frozen=True)
+class NativeWord:
+  """Word token extracted directly from a born-digital PDF text layer."""
+
+  text: str
+  bbox: tuple[int, int, int, int]
+  block_no: int = 0
+  line_no: int = 0
 
 
 @dataclass
@@ -12,6 +22,7 @@ class PageImage:
   width: int
   height: int
   dpi: int
+  native_words: list[NativeWord] = field(default_factory=list)
 
 
 SUPPORTED_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".bmp", ".tiff", ".webp"}
@@ -53,6 +64,25 @@ def _load_pdf(pdf_path: Path, dpi: int) -> list[PageImage]:
         pix.height, pix.width, 3
     )
     img_bgr = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2BGR)
+    native_words: list[NativeWord] = []
+    for raw_word in page.get_text("words"):
+      wx0, wy0, wx1, wy1, word_text, block_no, line_no, _ = raw_word
+      cleaned = str(word_text).strip()
+      if not cleaned:
+        continue
+      px1 = max(0, min(int(round(wx0 * zoom)), pix.width))
+      py1 = max(0, min(int(round(wy0 * zoom)), pix.height))
+      px2 = max(px1 + 1, min(int(round(wx1 * zoom)), pix.width))
+      py2 = max(py1 + 1, min(int(round(wy1 * zoom)), pix.height))
+      native_words.append(
+          NativeWord(
+              text=cleaned,
+              bbox=(px1, py1, px2, py2),
+              block_no=int(block_no),
+              line_no=int(line_no),
+          )
+      )
+
     pages.append(
         PageImage(
             page_num=idx,
@@ -60,6 +90,7 @@ def _load_pdf(pdf_path: Path, dpi: int) -> list[PageImage]:
             width=pix.width,
             height=pix.height,
             dpi=dpi,
+            native_words=native_words,
         )
     )
 
