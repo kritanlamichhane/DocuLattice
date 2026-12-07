@@ -158,18 +158,36 @@ class MultiModalContentRouter:
             block_native_words = self._assign_native_words_to_blocks(
                 page.native_words, ordered_blocks
             )
-            # Fall back to OCR if any text/table/formula block has zero native words
-            needs_ocr = any(
-                (b.label in TEXT_LABELS or b.label in {"Formula", "Table"})
-                and not block_lines.get(b.block_id)
+            # Only run OCR on cropped regions for blocks with zero native text coverage
+            uncovered_blocks = [
+                b
                 for b in ordered_blocks
-            )
-            if needs_ocr:
-                ocr_lines = self._run_full_page_ocr(page.image)
-                ocr_block_lines = self._assign_lines_to_blocks(ocr_lines, ordered_blocks)
-                for b in ordered_blocks:
-                    if not block_lines.get(b.block_id):
-                        block_lines[b.block_id] = ocr_block_lines.get(b.block_id, [])
+                if (b.label in TEXT_LABELS or b.label in {"Formula", "Table"})
+                and not block_lines.get(b.block_id)
+                and not block_native_words.get(b.block_id)
+            ]
+            for ub in uncovered_blocks:
+                crop_x1 = max(0, ub.bbox[0] - self.crop_padding)
+                crop_y1 = max(0, ub.bbox[1] - self.crop_padding)
+                crop_x2 = min(page.width, ub.bbox[2] + self.crop_padding)
+                crop_y2 = min(page.height, ub.bbox[3] + self.crop_padding)
+                crop_img = page.image[crop_y1:crop_y2, crop_x1:crop_x2]
+                if crop_img.size == 0:
+                    continue
+                crop_lines = self._run_full_page_ocr(crop_img)
+                block_lines[ub.block_id] = [
+                    _PageOCRLine(
+                        text=ln.text,
+                        confidence=ln.confidence,
+                        bbox=(
+                            ln.bbox[0] + crop_x1,
+                            ln.bbox[1] + crop_y1,
+                            ln.bbox[2] + crop_x1,
+                            ln.bbox[3] + crop_y1,
+                        ),
+                    )
+                    for ln in crop_lines
+                ]
         else:
             page_lines = self._run_full_page_ocr(page.image)
             block_lines = self._assign_lines_to_blocks(page_lines, ordered_blocks)
@@ -208,8 +226,13 @@ class MultiModalContentRouter:
                     )
                 )
             elif block.label in TEXT_LABELS or block.label == "Formula":
-                sorted_lines = sorted(assigned, key=lambda ln: (ln.bbox[1] // 10, ln.bbox[0]))
-                text = " ".join(ln.text for ln in sorted_lines).strip()
+                if assigned:
+                    sorted_lines = sorted(assigned, key=lambda ln: (ln.bbox[1] // 10, ln.bbox[0]))
+                    text = " ".join(ln.text for ln in sorted_lines).strip()
+                else:
+                    words = block_native_words.get(block.block_id, [])
+                    sorted_words = sorted(words, key=lambda w: (w.bbox[1] // 10, w.bbox[0]))
+                    text = " ".join(w.text for w in sorted_words).strip()
                 parsed_blocks.append(
                     ParsedBlock(
                         block_id=block.block_id,

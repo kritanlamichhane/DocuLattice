@@ -83,7 +83,7 @@ docker run -p 8000:8000 -v doculattice_models:/app/models doculattice
 | `DOCULATTICE_Y_GAP` | `15` | Vertical band gap threshold (at reference DPI) |
 | `DOCULATTICE_OCR_LANG` | `en` | PaddleOCR language code |
 | `DOCULATTICE_USE_NATIVE_PDF_TEXT` | `true` | Reuse PyMuPDF embedded word spans on digital PDFs |
-| `DOCULATTICE_LAZY_OCR` | `false` | Defer PaddleOCR initialization until an OCR pass is required |
+| `DOCULATTICE_LAZY_OCR` | `true` | Defer PaddleOCR initialization until an OCR pass is required |
 | `DOCULATTICE_BATCH_SIZE` | `4` | Same-size page batch size for layout detection |
 | `DOCULATTICE_MAX_UPLOAD_MB` | `25` | Maximum upload file size in megabytes |
 

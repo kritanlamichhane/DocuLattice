@@ -129,3 +129,33 @@ def test_router_falls_back_to_ocr_when_no_native_words() -> None:
         text="Methods",
     )
     assert empty_pic.to_markdown() == "## Methods"
+
+
+def test_router_hybrid_page_runs_ocr_only_on_uncovered_crop() -> None:
+    stub_table = _StubTableParser()
+    router = MultiModalContentRouter(table_parser=stub_table, lazy_ocr=True)
+    seen_shapes: list[tuple[int, int]] = []
+
+    def fake_ocr(img: np.ndarray) -> list[_PageOCRLine]:
+        seen_shapes.append(img.shape[:2])
+        return [_PageOCRLine(text="Scanned snippet", confidence=0.94, bbox=(2, 2, 80, 22))]
+
+    router._run_full_page_ocr = fake_ocr  # type: ignore[method-assign]
+
+    page = PageImage(
+        page_num=1,
+        image=np.zeros((1000, 800, 3), dtype=np.uint8),
+        width=800,
+        height=1000,
+        dpi=200,
+        native_words=[NativeWord("Native", (20, 20, 90, 45), block_no=0, line_no=0)],
+    )
+    blocks = [
+        LayoutBlock(0, 1, "Title", 0.95, (10, 10, 200, 60), (0.01, 0.01, 0.25, 0.06)),
+        LayoutBlock(1, 1, "Text", 0.90, (50, 400, 250, 460), (0.06, 0.4, 0.31, 0.46)),
+    ]
+    parsed = router.parse_page(page, blocks)
+    assert parsed[0].text == "Native"
+    assert parsed[1].text == "Scanned snippet"
+    assert len(seen_shapes) == 1
+    assert seen_shapes[0] == (72, 212)  # 60+12 height, 200+12 width (crop_padding=6)

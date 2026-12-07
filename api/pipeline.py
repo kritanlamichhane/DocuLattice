@@ -32,7 +32,7 @@ class PipelineConfig(BaseModel):
     y_gap_threshold: int = 15
     ocr_lang: str = "en"
     use_native_pdf_text: bool = True
-    lazy_ocr: bool = False
+    lazy_ocr: bool = True
     batch_size: int = 4
     max_upload_mb: int = 25
 
@@ -46,7 +46,7 @@ class PipelineConfig(BaseModel):
             y_gap_threshold=int(os.getenv("DOCULATTICE_Y_GAP", "15")),
             ocr_lang=os.getenv("DOCULATTICE_OCR_LANG", "en"),
             use_native_pdf_text=_env_bool("DOCULATTICE_USE_NATIVE_PDF_TEXT", True),
-            lazy_ocr=_env_bool("DOCULATTICE_LAZY_OCR", False),
+            lazy_ocr=_env_bool("DOCULATTICE_LAZY_OCR", True),
             batch_size=int(os.getenv("DOCULATTICE_BATCH_SIZE", "4")),
             max_upload_mb=int(os.getenv("DOCULATTICE_MAX_UPLOAD_MB", "25")),
         )
@@ -100,7 +100,7 @@ class DocuLatticePipeline:
         y_gap_threshold: int = 15,
         ocr_lang: str = "en",
         use_native_pdf_text: bool = True,
-        lazy_ocr: bool = False,
+        lazy_ocr: bool = True,
         batch_size: int = 4,
         config: Optional[PipelineConfig] = None,
     ) -> None:
