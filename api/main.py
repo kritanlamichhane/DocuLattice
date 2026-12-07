@@ -77,6 +77,7 @@ async def _run_parse_upload(
     request: Request,
     file: UploadFile,
     pages: Optional[str],
+    include_previews: bool = False,
 ) -> DocumentSchema:
     """Validates an uploaded document and executes the DocuLattice pipeline."""
     if not file.filename:
@@ -129,6 +130,7 @@ async def _run_parse_upload(
             tmp_path,
             file.filename,
             page_range=pages,
+            include_previews=include_previews,
         )
         elapsed_ms = (time.perf_counter() - start_time) * 1000.0
         logger.info(
@@ -171,9 +173,18 @@ async def parse_document(
         default=None,
         description="Optional 1-indexed page selection (e.g. '1-3,5').",
     ),
+    include_previews: bool = Query(
+        default=False,
+        description="Include JPEG base64 page preview images for overlay rendering.",
+    ),
 ) -> DocumentSchema:
     """Ingests an unstructured PDF or image and returns a hierarchical DocumentSchema."""
-    return await _run_parse_upload(request=request, file=file, pages=pages)
+    return await _run_parse_upload(
+        request=request,
+        file=file,
+        pages=pages,
+        include_previews=include_previews,
+    )
 
 
 @app.post(

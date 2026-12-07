@@ -1,8 +1,10 @@
+import base64
 from datetime import datetime, timezone
 import json
 from pathlib import Path
 from typing import Any, Optional
 
+import cv2
 from pydantic import BaseModel, Field
 
 from src.layout.pdf_loader import PageImage
@@ -40,6 +42,7 @@ class PageSchema(BaseModel):
     height_px: int
     dpi: int
     blocks: list[BlockSchema]
+    preview_data_url: Optional[str] = None
 
 
 class DocumentSchema(BaseModel):
@@ -68,10 +71,30 @@ class DocumentSerializer:
     """Compiles multi-page ParsedBlock outputs into a validated DocumentSchema."""
 
     @staticmethod
+    def _encode_preview_data_url(page: PageImage, max_width: int = 1200) -> Optional[str]:
+        """Encodes a PageImage as a JPEG base64 data URL for frontend overlay rendering."""
+        if page.image.size == 0:
+            return None
+        img = page.image
+        h, w = img.shape[:2]
+        if w > max_width > 0:
+            scale = max_width / w
+            img = cv2.resize(
+                img, (max_width, max(1, int(round(h * scale)))), interpolation=cv2.INTER_AREA
+            )
+        ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), 82])
+        if not ok:
+            return None
+        encoded = base64.b64encode(buf.tobytes()).decode("ascii")
+        return f"data:image/jpeg;base64,{encoded}"
+
+    @staticmethod
     def serialize(
         source_filename: str,
         pages: list[PageImage],
         parsed_pages: dict[int, list[ParsedBlock]],
+        include_previews: bool = False,
+        preview_max_width: int = 1200,
     ) -> DocumentSchema:
         """Transforms internal pipeline objects into a resolution-independent JSON model.
 
@@ -122,6 +145,11 @@ class DocumentSerializer:
             if page_md_parts:
                 markdown_sections.append("\n\n".join(page_md_parts))
 
+            preview_url = (
+                DocumentSerializer._encode_preview_data_url(page, max_width=preview_max_width)
+                if include_previews
+                else None
+            )
             page_schemas.append(
                 PageSchema(
                     page_num=page.page_num,
@@ -129,6 +157,7 @@ class DocumentSerializer:
                     height_px=page.height,
                     dpi=page.dpi,
                     blocks=block_schemas,
+                    preview_data_url=preview_url,
                 )
             )
 

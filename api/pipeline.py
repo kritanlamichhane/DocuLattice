@@ -139,6 +139,7 @@ class DocuLatticePipeline:
         original_filename: str,
         page_range: Optional[str] = None,
         figures_dir: Optional[str | Path] = None,
+        include_previews: bool = False,
     ) -> DocumentSchema:
         """Executes Stages 0 through 4 on a local PDF or image file.
 
@@ -147,6 +148,7 @@ class DocuLatticePipeline:
             original_filename: Client-provided filename for schema provenance.
             page_range: Optional 1-indexed page filter (e.g., '1-3,5').
             figures_dir: Optional directory for exporting cropped 'Picture' regions.
+            include_previews: If True, embeds JPEG preview data URLs per page.
 
         Returns:
             Validated DocumentSchema containing ordered blocks, Markdown, and tables.
@@ -167,6 +169,7 @@ class DocuLatticePipeline:
             source_filename=original_filename,
             pages=pages,
             parsed_pages=parsed_doc_blocks,
+            include_previews=include_previews,
         )
 
     def shutdown(self) -> None:

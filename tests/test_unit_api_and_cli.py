@@ -23,6 +23,7 @@ class _DummyPipeline:
         original_filename: str,
         page_range: str | None = None,
         figures_dir: Path | None = None,
+        include_previews: bool = False,
     ) -> DocumentSchema:
         self.last_page_range = page_range
         self.last_figures_dir = figures_dir
