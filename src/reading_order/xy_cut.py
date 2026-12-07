@@ -70,6 +70,8 @@ class XYCutReadingOrderSorter:
         Returns:
             Ordered list of LayoutBlock instances with updated sequential block_ids.
         """
+        if page_dpi is not None and page_dpi <= 0:
+            raise ValueError("page_dpi must be a positive integer.")
         if not blocks:
             return []
 
