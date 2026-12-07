@@ -3,52 +3,48 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DocuLattice — Spatial Document &amp; Table Atelier</title>
+  <title>DocuLattice — Document Inspection Workstation</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <div class="brand-mark" aria-hidden="true">
-        <span>D</span><span class="mark-rule"></span><span>L</span>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">DL</div>
+        <span class="brand-name">DocuLattice</span>
       </div>
-      <div class="brand-copy">
-        <span class="eyebrow">Document Intelligence</span>
-        <h1>DocuLattice</h1>
+      <div class="topbar-actions">
+        <span id="healthBadge" class="status-pill status-loading">Checking API</span>
+        <a href="/docs" target="_blank" rel="noopener" class="nav-link">API Reference</a>
       </div>
-    </div>
-    <div class="topbar-actions">
-      <span id="healthBadge" class="status-pill status-loading">Checking API</span>
-      <a href="/docs" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">API Reference</a>
-    </div>
-  </header>
+    </header>
 
-  <main class="container">
-    <section class="intro-strip">
-      <p class="intro-lead">
-        Spatial layout segmentation, reading-order reconstruction, and hierarchical table extraction.
-      </p>
-    </section>
+    <section class="action-toolbar" id="dropZone">
+      <form id="parseForm" class="toolbar-form">
+        <input
+          id="fileInput"
+          type="file"
+          accept=".pdf,.png,.jpg,.jpeg,.bmp,.tiff,.webp"
+          hidden
+        />
+        <div class="toolbar-left">
+          <label for="fileInput" class="file-trigger">
+            <span class="file-trigger-label" id="fileLabel">Select PDF or image...</span>
+            <span class="file-trigger-action" id="fileActionBtn">Browse</span>
+          </label>
 
-    <section class="upload-panel card">
-      <form id="parseForm" class="upload-form">
-        <label id="dropZone" class="drop-zone" for="fileInput">
-          <input
-            id="fileInput"
-            type="file"
-            accept=".pdf,.png,.jpg,.jpeg,.bmp,.tiff,.webp"
-            hidden
-          />
-          <div class="drop-zone-inner">
-            <span class="drop-kicker">Source Document</span>
-            <strong id="fileLabel">Select or drop a PDF or archival image</strong>
-            <span class="drop-hint">PDF, PNG, JPG, TIFF, WEBP, BMP &middot; Up to 25 MB</span>
-          </div>
-        </label>
+          <label class="inline-field">
+            <span>Pages:</span>
+            <input
+              id="pagesInput"
+              type="text"
+              placeholder="1-3,5"
+              autocomplete="off"
+            />
+          </label>
 
-        <div class="controls-row">
-          <label id="apiKeyField" class="field hidden">
-            <span>API Key</span>
+          <label id="apiKeyField" class="inline-field hidden">
+            <span>Key:</span>
             <input
               id="apiKeyInput"
               type="password"
@@ -56,64 +52,74 @@
               autocomplete="off"
             />
           </label>
-          <label class="field">
-            <span>Page Range</span>
-            <input
-              id="pagesInput"
-              type="text"
-              placeholder="All (e.g. 1-3,5)"
-              autocomplete="off"
-            />
-          </label>
+        </div>
+
+        <div class="toolbar-right">
           <button id="parseBtn" type="submit" class="btn btn-primary" disabled>
-            Analyze Document
+            Parse Document
           </button>
         </div>
       </form>
-      <div id="errorBanner" class="error-banner hidden" role="alert"></div>
     </section>
 
-    <section id="workspace" class="workspace hidden">
-      <div class="viewer-pane card">
+    <div id="errorBanner" class="error-banner hidden" role="alert"></div>
+
+    <main id="workspace" class="workspace">
+      <section class="pane viewer-pane">
         <div class="pane-header">
-          <div class="page-nav">
-            <button id="prevPageBtn" type="button" class="btn btn-ghost btn-sm">Prev</button>
-            <span id="pageCounter" class="page-counter">Page 1 / 1</span>
-            <button id="nextPageBtn" type="button" class="btn btn-ghost btn-sm">Next</button>
+          <div class="pane-controls">
+            <div class="btn-group">
+              <button id="prevPageBtn" type="button" class="btn btn-ghost btn-xs" disabled>Prev</button>
+              <span id="pageCounter" class="mono-meta">Page 0 / 0</span>
+              <button id="nextPageBtn" type="button" class="btn btn-ghost btn-xs" disabled>Next</button>
+            </div>
+            <div class="divider-v"></div>
+            <div class="btn-group">
+              <button id="zoomOutBtn" type="button" class="btn btn-ghost btn-xs" title="Zoom out">-</button>
+              <button id="zoomResetBtn" type="button" class="btn btn-ghost btn-xs mono-meta" title="Reset to 100%">100%</button>
+              <button id="zoomInBtn" type="button" class="btn btn-ghost btn-xs" title="Zoom in">+</button>
+              <button id="zoomFitBtn" type="button" class="btn btn-ghost btn-xs active" title="Fit to pane">Fit</button>
+            </div>
           </div>
+
           <label class="toggle-label">
             <input id="overlayToggle" type="checkbox" checked />
-            <span>Layout Overlays</span>
+            <span>Overlays</span>
           </label>
         </div>
 
-        <div id="legendBar" class="legend-bar"></div>
+        <div id="legendBar" class="legend-bar hidden"></div>
 
-        <div class="canvas-scroll">
-          <div id="pageStage" class="page-stage">
+        <div id="canvasScroll" class="canvas-scroll">
+          <div id="emptyViewer" class="empty-state">
+            <span>Drop a PDF or image onto the toolbar above to inspect layout regions.</span>
+          </div>
+          <div id="pageStage" class="page-stage hidden">
             <img id="pageImage" alt="Parsed document page preview" />
             <div id="overlayLayer" class="overlay-layer"></div>
           </div>
         </div>
-      </div>
+      </section>
 
-      <div class="output-pane card">
-        <div class="pane-header">
+      <section class="pane output-pane">
+        <div class="pane-header pane-header-tabs">
           <div class="tabs" role="tablist">
             <button type="button" class="tab active" data-tab="blocks">Structure &amp; Tables</button>
             <button type="button" class="tab" data-tab="markdown">Markdown</button>
             <button type="button" class="tab" data-tab="json">Schema JSON</button>
           </div>
           <div class="export-actions">
-            <button id="copyBtn" type="button" class="btn btn-ghost btn-sm">Copy</button>
-            <button id="downloadMdBtn" type="button" class="btn btn-ghost btn-sm">Export .md</button>
-            <button id="downloadJsonBtn" type="button" class="btn btn-ghost btn-sm">Export .json</button>
+            <span id="summaryMeta" class="mono-meta summary-inline"></span>
+            <button id="copyBtn" type="button" class="btn btn-ghost btn-xs" disabled>Copy</button>
+            <button id="downloadMdBtn" type="button" class="btn btn-ghost btn-xs" disabled>.md</button>
+            <button id="downloadJsonBtn" type="button" class="btn btn-ghost btn-xs" disabled>.json</button>
           </div>
         </div>
 
-        <div id="summaryMeta" class="summary-meta"></div>
-
         <div id="tab-blocks" class="tab-panel active">
+          <div id="emptyOutput" class="empty-state">
+            <span>Parsed blocks, reconstructed tables, Markdown, and JSON will appear here.</span>
+          </div>
           <div id="blocksList" class="blocks-list"></div>
         </div>
 
@@ -121,12 +127,12 @@
           <pre id="markdownView" class="code-view"></pre>
         </div>
 
-        <div id="tab-json" class="tab-panel">
-          <pre id="jsonView" class="code-view"></pre>
+        <div id="tab-json" class="tab-panel tab-panel-json">
+          <div id="jsonView" class="json-viewer"></div>
         </div>
-      </div>
-    </section>
-  </main>
+      </section>
+    </main>
+  </div>
 
   <script src="/static/app.js"></script>
 </body>
