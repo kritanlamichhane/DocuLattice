@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DocuLattice — Spatial Document &amp; Table Parser</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">DL</div>
+      <div>
+        <h1>DocuLattice</h1>
+        <p class="subtitle">Spatial Layout Parsing &amp; Hierarchical Table Reconstruction</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="healthBadge" class="status-pill status-loading">Checking API...</span>
+      <a href="/docs" target="_blank" rel="noopener" class="btn btn-ghost">API Docs</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="upload-panel card">
+      <form id="parseForm" class="upload-form">
+        <label id="dropZone" class="drop-zone" for="fileInput">
+          <input
+            id="fileInput"
+            type="file"
+            accept=".pdf,.png,.jpg,.jpeg,.bmp,.tiff,.webp"
+            hidden
+          />
+          <div class="drop-zone-inner">
+            <strong id="fileLabel">Drop a PDF or document image here, or click to browse</strong>
+            <span>Supports .pdf, .png, .jpg, .tiff, .webp, .bmp (max 25 MB default)</span>
+          </div>
+        </label>
+
+        <div class="controls-row">
+          <label class="field">
+            <span>Pages (optional)</span>
+            <input
+              id="pagesInput"
+              type="text"
+              placeholder="e.g. 1-3,5"
+              autocomplete="off"
+            />
+          </label>
+          <button id="parseBtn" type="submit" class="btn btn-primary" disabled>
+            Parse Document
+          </button>
+        </div>
+      </form>
+      <div id="errorBanner" class="error-banner hidden" role="alert"></div>
+    </section>
+
+    <section id="workspace" class="workspace hidden">
+      <div class="viewer-pane card">
+        <div class="pane-header">
+          <div class="page-nav">
+            <button id="prevPageBtn" type="button" class="btn btn-ghost btn-sm">Prev</button>
+            <span id="pageCounter" class="page-counter">Page 1 / 1</span>
+            <button id="nextPageBtn" type="button" class="btn btn-ghost btn-sm">Next</button>
+          </div>
+          <label class="toggle-label">
+            <input id="overlayToggle" type="checkbox" checked />
+            <span>Show Overlays</span>
+          </label>
+        </div>
+
+        <div id="legendBar" class="legend-bar"></div>
+
+        <div class="canvas-scroll">
+          <div id="pageStage" class="page-stage">
+            <img id="pageImage" alt="Parsed document page preview" />
+            <div id="overlayLayer" class="overlay-layer"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="output-pane card">
+        <div class="pane-header">
+          <div class="tabs" role="tablist">
+            <button type="button" class="tab active" data-tab="blocks">Blocks &amp; Tables</button>
+            <button type="button" class="tab" data-tab="markdown">Markdown</button>
+            <button type="button" class="tab" data-tab="json">JSON</button>
+          </div>
+          <div class="export-actions">
+            <button id="copyBtn" type="button" class="btn btn-ghost btn-sm">Copy</button>
+            <button id="downloadMdBtn" type="button" class="btn btn-ghost btn-sm">.md</button>
+            <button id="downloadJsonBtn" type="button" class="btn btn-ghost btn-sm">.json</button>
+          </div>
+        </div>
+
+        <div id="summaryMeta" class="summary-meta"></div>
+
+        <div id="tab-blocks" class="tab-panel active">
+          <div id="blocksList" class="blocks-list"></div>
+        </div>
+
+        <div id="tab-markdown" class="tab-panel">
+          <pre id="markdownView" class="code-view"></pre>
+        </div>
+
+        <div id="tab-json" class="tab-panel">
+          <pre id="jsonView" class="code-view"></pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
