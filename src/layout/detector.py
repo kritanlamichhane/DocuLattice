@@ -130,6 +130,13 @@ class DocumentLayoutDetector:
     if results.boxes is None:
       return []
 
+    return self._extract_blocks(results, page)
+
+  def _extract_blocks(self, results, page: PageImage) -> list[LayoutBlock]:
+    """Converts raw Ultralytics prediction boxes into clamped LayoutBlock objects."""
+    if results.boxes is None:
+      return []
+
     blocks: list[LayoutBlock] = []
     for idx, box in enumerate(results.boxes):
       raw_x1, raw_y1, raw_x2, raw_y2 = map(int, box.xyxy[0].tolist())
@@ -163,18 +170,50 @@ class DocumentLayoutDetector:
     return blocks
 
   def detect_document(
-      self, pages: list[PageImage]
+      self, pages: list[PageImage], batch_size: int = 4
   ) -> dict[int, list[LayoutBlock]]:
-    """Runs layout detection sequentially across all pages of a document.
+    """Runs batched layout detection across all pages of a document.
+
+    Pages sharing identical (height, width) dimensions are grouped into
+    mini-batches for higher GPU throughput.
 
     Args:
         pages: Ordered list of PageImage objects.
+        batch_size: Maximum number of same-sized pages per inference batch.
 
     Returns:
         Dictionary mapping 1-indexed page numbers to their detected
         LayoutBlocks.
     """
-    return {page.page_num: self.detect_page(page) for page in pages}
+    if not pages:
+      return {}
+
+    detected: dict[int, list[LayoutBlock]] = {}
+    grouped: dict[tuple[int, int], list[PageImage]] = {}
+    for page in pages:
+      grouped.setdefault((page.height, page.width), []).append(page)
+
+    step = max(1, batch_size)
+    for group_pages in grouped.values():
+      for i in range(0, len(group_pages), step):
+        batch = group_pages[i : i + step]
+        if len(batch) == 1:
+          detected[batch[0].page_num] = self.detect_page(batch[0])
+          continue
+
+        results_list = self.model.predict(
+            source=[p.image for p in batch],
+            imgsz=self.imgsz,
+            conf=self.conf_threshold,
+            iou=self.iou_threshold,
+            device=self.device,
+            half=self.use_half,
+            verbose=False,
+        )
+        for page, res in zip(batch, results_list):
+          detected[page.page_num] = self._extract_blocks(res, page)
+
+    return {page.page_num: detected[page.page_num] for page in pages}
 
   def release(self) -> None:
     """Releases model references and clears cached device memory."""

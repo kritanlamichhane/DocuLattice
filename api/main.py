@@ -5,13 +5,14 @@ from pathlib import Path
 import shutil
 import tempfile
 import time
-from typing import AsyncGenerator
+from typing import AsyncGenerator, Optional
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile, status
+from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
-from api.pipeline import ALLOWED_EXTENSIONS, DocuLatticePipeline
+from api.pipeline import ALLOWED_EXTENSIONS, DocuLatticePipeline, PipelineConfig
 from src.serialization.schema import DocumentSchema
 
 logging.basicConfig(
@@ -33,8 +34,10 @@ class HealthResponse(BaseModel):
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Manages startup initialization and graceful shutdown of ML models."""
-    pipeline = DocuLatticePipeline()
+    config = PipelineConfig.from_env()
+    pipeline = DocuLatticePipeline(config=config)
     app.state.pipeline = pipeline
+    app.state.max_upload_bytes = config.max_upload_mb * 1024 * 1024
     try:
         yield
     finally:
@@ -70,17 +73,12 @@ async def health_check(request: Request) -> HealthResponse:
     )
 
 
-@app.post(
-    "/api/v1/parse",
-    response_model=DocumentSchema,
-    status_code=status.HTTP_200_OK,
-    tags=["Document Parsing"],
-)
-async def parse_document(
+async def _run_parse_upload(
     request: Request,
-    file: UploadFile = File(..., description="PDF or raster image (.png, .jpg, .tiff)"),
+    file: UploadFile,
+    pages: Optional[str],
 ) -> DocumentSchema:
-    """Ingests an unstructured PDF or image and returns a hierarchical DocumentSchema."""
+    """Validates an uploaded document and executes the DocuLattice pipeline."""
     if not file.filename:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -104,6 +102,7 @@ async def parse_document(
             detail="Inference pipeline is not initialized.",
         )
 
+    max_bytes: int = getattr(request.app.state, "max_upload_bytes", MAX_UPLOAD_SIZE_BYTES)
     start_time = time.perf_counter()
     tmp_path: Path | None = None
 
@@ -118,15 +117,18 @@ async def parse_document(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Uploaded file is empty.",
             )
-        if file_size > MAX_UPLOAD_SIZE_BYTES:
+        if file_size > max_bytes:
             raise HTTPException(
                 status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                detail=f"File exceeds maximum allowed size of {MAX_UPLOAD_SIZE_BYTES // (1024 * 1024)} MB.",
+                detail=f"File exceeds maximum allowed size of {max_bytes // (1024 * 1024)} MB.",
             )
 
         # Offload synchronous vision/OCR inference to a worker thread
         schema = await asyncio.to_thread(
-            pipeline.process_file, tmp_path, file.filename
+            pipeline.process_file,
+            tmp_path,
+            file.filename,
+            page_range=pages,
         )
         elapsed_ms = (time.perf_counter() - start_time) * 1000.0
         logger.info(
@@ -139,6 +141,11 @@ async def parse_document(
 
     except HTTPException:
         raise
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
     except Exception as exc:
         logger.exception("Unhandled error while parsing '%s'", file.filename)
         raise HTTPException(
@@ -149,3 +156,40 @@ async def parse_document(
         await file.close()
         if tmp_path is not None and tmp_path.exists():
             tmp_path.unlink(missing_ok=True)
+
+
+@app.post(
+    "/api/v1/parse",
+    response_model=DocumentSchema,
+    status_code=status.HTTP_200_OK,
+    tags=["Document Parsing"],
+)
+async def parse_document(
+    request: Request,
+    file: UploadFile = File(..., description="PDF or raster image (.png, .jpg, .tiff)"),
+    pages: Optional[str] = Query(
+        default=None,
+        description="Optional 1-indexed page selection (e.g. '1-3,5').",
+    ),
+) -> DocumentSchema:
+    """Ingests an unstructured PDF or image and returns a hierarchical DocumentSchema."""
+    return await _run_parse_upload(request=request, file=file, pages=pages)
+
+
+@app.post(
+    "/api/v1/parse/markdown",
+    response_class=PlainTextResponse,
+    status_code=status.HTTP_200_OK,
+    tags=["Document Parsing"],
+)
+async def parse_document_markdown(
+    request: Request,
+    file: UploadFile = File(..., description="PDF or raster image (.png, .jpg, .tiff)"),
+    pages: Optional[str] = Query(
+        default=None,
+        description="Optional 1-indexed page selection (e.g. '1-3,5').",
+    ),
+) -> PlainTextResponse:
+    """Ingests a PDF or image and returns extracted reading-ordered Markdown."""
+    schema = await _run_parse_upload(request=request, file=file, pages=pages)
+    return PlainTextResponse(content=schema.full_markdown, media_type="text/markdown")
