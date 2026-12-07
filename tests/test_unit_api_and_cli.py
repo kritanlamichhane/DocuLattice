@@ -77,16 +77,25 @@ def test_parse_page_range_and_env_config(monkeypatch: pytest.MonkeyPatch) -> Non
     assert cfg.use_native_pdf_text is False
 
 
-def test_fastapi_endpoints() -> None:
+def test_fastapi_endpoints(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("DOCULATTICE_API_KEY", raising=False)
     app.state.pipeline = None
     client = TestClient(app)
-    assert client.get("/health").json() == {"status": "degraded", "pipeline_loaded": False}
+    assert client.get("/health").json() == {
+        "status": "degraded",
+        "pipeline_loaded": False,
+        "auth_required": False,
+    }
 
     dummy = _DummyPipeline()
     app.state.pipeline = dummy
     app.state.max_upload_bytes = 1024
 
-    assert client.get("/health").json() == {"status": "healthy", "pipeline_loaded": True}
+    assert client.get("/health").json() == {
+        "status": "healthy",
+        "pipeline_loaded": True,
+        "auth_required": False,
+    }
 
     bad_ext = client.post("/api/v1/parse", files={"file": ("doc.txt", b"hello", "text/plain")})
     assert bad_ext.status_code == 415
@@ -123,6 +132,49 @@ def test_fastapi_endpoints() -> None:
     )
     assert ok_preview.status_code == 200
     assert ok_preview.json()["pages"][0]["preview_data_url"] == "data:image/jpeg;base64,stub"
+
+
+def test_api_key_authentication(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DOCULATTICE_API_KEY", "clauseguard-secret")
+    app.state.pipeline = _DummyPipeline()
+    app.state.max_upload_bytes = 1024
+    client = TestClient(app)
+
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert health.json()["auth_required"] is True
+
+    # Missing or invalid key -> 401
+    assert (
+        client.post(
+            "/api/v1/parse", files={"file": ("doc.png", b"pngbytes", "image/png")}
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/api/v1/parse/markdown",
+            headers={"X-API-Key": "wrong-key"},
+            files={"file": ("doc.png", b"pngbytes", "image/png")},
+        ).status_code
+        == 401
+    )
+
+    # Valid X-API-Key or Bearer token -> 200
+    ok_x = client.post(
+        "/api/v1/parse",
+        headers={"X-API-Key": "clauseguard-secret"},
+        files={"file": ("doc.png", b"pngbytes", "image/png")},
+    )
+    assert ok_x.status_code == 200
+
+    ok_bearer = client.post(
+        "/api/v1/parse/markdown",
+        headers={"Authorization": "Bearer clauseguard-secret"},
+        files={"file": ("doc.png", b"pngbytes", "image/png")},
+    )
+    assert ok_bearer.status_code == 200
+    assert ok_bearer.text == "# DocuLattice"
 
 
 def test_frontend_routes() -> None:

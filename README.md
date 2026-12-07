@@ -86,6 +86,7 @@ docker run -p 8000:8000 -v doculattice_models:/app/models doculattice
 | `DOCULATTICE_LAZY_OCR` | `true` | Defer PaddleOCR initialization until an OCR pass is required |
 | `DOCULATTICE_BATCH_SIZE` | `4` | Same-size page batch size for layout detection |
 | `DOCULATTICE_MAX_UPLOAD_MB` | `25` | Maximum upload file size in megabytes |
+| `DOCULATTICE_API_KEY` | *(unset)* | Optional API key required via `X-API-Key` or `Authorization: Bearer` on `/api/v1/*` |
 
 ## Testing
 

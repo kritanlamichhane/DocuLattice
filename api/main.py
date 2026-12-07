@@ -1,15 +1,18 @@
 import asyncio
 from contextlib import asynccontextmanager
+import hmac
 import logging
+import os
 from pathlib import Path
 import shutil
 import tempfile
 import time
 from typing import AsyncGenerator, Optional
 
-from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile, status
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Security, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -32,6 +35,32 @@ class HealthResponse(BaseModel):
 
     status: str
     pipeline_loaded: bool
+    auth_required: bool = False
+
+
+_api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+_bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def _configured_api_key() -> str:
+    return os.getenv("DOCULATTICE_API_KEY", "").strip()
+
+
+async def verify_api_key(
+    api_key: Optional[str] = Security(_api_key_header),
+    bearer: Optional[HTTPAuthorizationCredentials] = Security(_bearer_scheme),
+) -> None:
+    """Enforces API key authentication when DOCULATTICE_API_KEY is configured."""
+    expected = _configured_api_key()
+    if not expected:
+        return
+
+    provided = (api_key or (bearer.credentials if bearer else "")).strip()
+    if not provided or not hmac.compare_digest(provided, expected):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or missing API key. Provide 'X-API-Key' or 'Authorization: Bearer <key>'.",
+        )
 
 
 @asynccontextmanager
@@ -88,6 +117,7 @@ async def health_check(request: Request) -> HealthResponse:
     return HealthResponse(
         status="healthy" if pipeline_ready else "degraded",
         pipeline_loaded=pipeline_ready,
+        auth_required=bool(_configured_api_key()),
     )
 
 
@@ -183,6 +213,7 @@ async def _run_parse_upload(
     response_model=DocumentSchema,
     status_code=status.HTTP_200_OK,
     tags=["Document Parsing"],
+    dependencies=[Depends(verify_api_key)],
 )
 async def parse_document(
     request: Request,
@@ -210,6 +241,7 @@ async def parse_document(
     response_class=PlainTextResponse,
     status_code=status.HTTP_200_OK,
     tags=["Document Parsing"],
+    dependencies=[Depends(verify_api_key)],
 )
 async def parse_document_markdown(
     request: Request,

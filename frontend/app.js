@@ -30,6 +30,8 @@ const el = {
   dropZone: document.getElementById("dropZone"),
   fileInput: document.getElementById("fileInput"),
   fileLabel: document.getElementById("fileLabel"),
+  apiKeyField: document.getElementById("apiKeyField"),
+  apiKeyInput: document.getElementById("apiKeyInput"),
   pagesInput: document.getElementById("pagesInput"),
   parseBtn: document.getElementById("parseBtn"),
   errorBanner: document.getElementById("errorBanner"),
@@ -69,11 +71,14 @@ async function checkHealth() {
     const res = await fetch("/health");
     const data = await res.json();
     if (res.ok && data.pipeline_loaded) {
-      el.healthBadge.textContent = "Pipeline Ready";
+      el.healthBadge.textContent = data.auth_required ? "Pipeline Ready (Protected)" : "Pipeline Ready";
       el.healthBadge.className = "status-pill status-healthy";
     } else {
       el.healthBadge.textContent = "Pipeline Degraded";
       el.healthBadge.className = "status-pill status-degraded";
+    }
+    if (el.apiKeyField) {
+      el.apiKeyField.classList.toggle("hidden", !data.auth_required);
     }
   } catch {
     el.healthBadge.textContent = "API Unreachable";
@@ -331,10 +336,15 @@ el.parseForm.addEventListener("submit", async (ev) => {
   const formData = new FormData();
   formData.append("file", state.file);
 
+  const headers = {};
+  const apiKeyVal = el.apiKeyInput ? el.apiKeyInput.value.trim() : "";
+  if (apiKeyVal) headers["X-API-Key"] = apiKeyVal;
+
   const started = performance.now();
   try {
     const res = await fetch(`/api/v1/parse?${params.toString()}`, {
       method: "POST",
+      headers,
       body: formData,
     });
     const payload = await res.json();
