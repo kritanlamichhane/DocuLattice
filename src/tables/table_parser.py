@@ -118,23 +118,27 @@ class TableStructureParser:
             outputs, threshold=self.conf_threshold, target_sizes=target_sizes
         )[0]
 
-        rows: list[tuple[int, int, int, int]] = []
-        cols: list[tuple[int, int, int, int]] = []
+        rows_scored: list[tuple[float, tuple[int, int, int, int]]] = []
+        cols_scored: list[tuple[float, tuple[int, int, int, int]]] = []
         header_rows: list[tuple[int, int, int, int]] = []
         spanning_cells: list[tuple[int, int, int, int]] = []
 
         for score, label_id, box in zip(results["scores"], results["labels"], results["boxes"]):
             label_name = self.model.config.id2label[int(label_id.item())]
             coords = tuple(map(int, box.tolist()))  # (x1, y1, x2, y2)
+            conf = float(score.item())
 
             if label_name == "table row":
-                rows.append(coords)
+                rows_scored.append((conf, coords))
             elif label_name == "table column":
-                cols.append(coords)
+                cols_scored.append((conf, coords))
             elif label_name == "table column header":
                 header_rows.append(coords)
             elif label_name in {"table spanning cell", "table projected row header"}:
                 spanning_cells.append(coords)
+
+        rows = self._deduplicate_1d_boxes(rows_scored, axis="y", iou_threshold=0.6)
+        cols = self._deduplicate_1d_boxes(cols_scored, axis="x", iou_threshold=0.6)
 
         # Fallback if structure model detects no grid lines
         if not rows or not cols:
@@ -234,11 +238,25 @@ class TableStructureParser:
         parsed_cells: list[TableCell] = []
         dense_grid: list[list[str]] = [["" for _ in range(num_cols)] for _ in range(num_rows)]
         html_rows: list[str] = ["<table>"]
+        in_thead = False
+        in_tbody = False
 
         for r in range(num_rows):
             is_hdr = r in header_row_indices
-            row_tag_open = "<thead><tr>" if (is_hdr and r == 0) else "<tr>"
-            html_rows.append(row_tag_open)
+            if is_hdr and not in_thead:
+                if in_tbody:
+                    html_rows.append("</tbody>")
+                    in_tbody = False
+                html_rows.append("<thead>")
+                in_thead = True
+            elif not is_hdr and not in_tbody:
+                if in_thead:
+                    html_rows.append("</thead>")
+                    in_thead = False
+                html_rows.append("<tbody>")
+                in_tbody = True
+
+            html_rows.append("<tr>")
 
             for c in range(num_cols):
                 spec = grid_map.get((r, c))
@@ -273,9 +291,12 @@ class TableStructureParser:
                     attrs += f' colspan="{c_span}"'
                 html_rows.append(f"<{tag}{attrs}>{html.escape(cell_text)}</{tag}>")
 
-            row_tag_close = "</tr></thead>" if (is_hdr and (r + 1) not in header_row_indices) else "</tr>"
-            html_rows.append(row_tag_close)
+            html_rows.append("</tr>")
 
+        if in_thead:
+            html_rows.append("</thead>")
+        if in_tbody:
+            html_rows.append("</tbody>")
         html_rows.append("</table>")
         return ParsedTable(
             num_rows=num_rows,
@@ -313,6 +334,35 @@ class TableStructureParser:
             return 0.0
         inter = max(0, min(seg_a[1], seg_b[1]) - max(seg_a[0], seg_b[0]))
         return inter / len_a
+
+    @staticmethod
+    def _deduplicate_1d_boxes(
+        scored_boxes: list[tuple[float, tuple[int, int, int, int]]],
+        axis: str,
+        iou_threshold: float = 0.6,
+    ) -> list[tuple[int, int, int, int]]:
+        """Suppresses overlapping row ('y') or column ('x') detections via 1D IoU NMS."""
+        if not scored_boxes:
+            return []
+
+        idx_start, idx_end = (1, 3) if axis == "y" else (0, 2)
+        ordered = sorted(scored_boxes, key=lambda item: item[0], reverse=True)
+        kept: list[tuple[int, int, int, int]] = []
+
+        for _, candidate in ordered:
+            c_a, c_b = candidate[idx_start], candidate[idx_end]
+            duplicate = False
+            for existing in kept:
+                e_a, e_b = existing[idx_start], existing[idx_end]
+                inter = max(0, min(c_b, e_b) - max(c_a, e_a))
+                union = max(c_b, e_b) - min(c_a, e_a)
+                if union > 0 and (inter / union) >= iou_threshold:
+                    duplicate = True
+                    break
+            if not duplicate:
+                kept.append(candidate)
+
+        return kept
 
     @staticmethod
     def _vertical_iou(box_a: tuple[int, int, int, int], box_b: tuple[int, int, int, int]) -> float:

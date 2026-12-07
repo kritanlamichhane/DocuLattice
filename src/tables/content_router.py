@@ -1,10 +1,12 @@
 from dataclasses import dataclass, field
 import logging
 import os
+from pathlib import Path
 from typing import Any, Optional
 
 os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
 
+import cv2
 import numpy as np
 from paddleocr import PaddleOCR
 
@@ -64,7 +66,8 @@ class ParsedBlock:
         if self.label == "Formula":
             return f"$$\n{self.text}\n$$" if self.text else ""
         if self.label == "Picture":
-            return f"![Figure {self.block_id}](page_{self.page_num}_fig_{self.block_id}.png)"
+            fig_ref = self.metadata.get("figure_path") or f"page_{self.page_num}_fig_{self.block_id}.png"
+            return f"![Figure {self.block_id}]({fig_ref})"
         return self.text
 
 
@@ -106,19 +109,27 @@ class MultiModalContentRouter:
         self.table_parser = table_parser or TableStructureParser()
 
     def parse_page(
-        self, page: PageImage, ordered_blocks: list[LayoutBlock]
+        self,
+        page: PageImage,
+        ordered_blocks: list[LayoutBlock],
+        figures_dir: Optional[str | Path] = None,
     ) -> list[ParsedBlock]:
         """Extracts text and structured tables for all reading-ordered blocks on a page.
 
         Args:
             page: Normalized PageImage from Stage 0.
             ordered_blocks: Reading-ordered LayoutBlocks produced by Stage 2.
+            figures_dir: Optional directory where cropped 'Picture' regions are saved.
 
         Returns:
             List of ParsedBlock instances preserving reading order.
         """
         if not ordered_blocks:
             return []
+
+        fig_out_dir = Path(figures_dir) if figures_dir is not None else None
+        if fig_out_dir is not None:
+            fig_out_dir.mkdir(parents=True, exist_ok=True)
 
         page_lines = self._run_full_page_ocr(page.image)
         block_lines = self._assign_lines_to_blocks(page_lines, ordered_blocks)
@@ -164,6 +175,15 @@ class MultiModalContentRouter:
                     )
                 )
             else:
+                metadata: dict[str, Any] = {}
+                if block.label == "Picture" and fig_out_dir is not None:
+                    crop = block.crop(page.image)
+                    if crop.size > 0:
+                        fig_filename = f"page_{block.page_num}_fig_{block.block_id}.png"
+                        fig_path = fig_out_dir / fig_filename
+                        cv2.imwrite(str(fig_path), crop)
+                        metadata["figure_path"] = fig_path.as_posix()
+
                 parsed_blocks.append(
                     ParsedBlock(
                         block_id=block.block_id,
@@ -172,6 +192,7 @@ class MultiModalContentRouter:
                         confidence=block.confidence,
                         bbox=block.bbox,
                         norm_bbox=block.norm_bbox,
+                        metadata=metadata,
                     )
                 )
 
@@ -181,10 +202,15 @@ class MultiModalContentRouter:
         self,
         pages: list[PageImage],
         ordered_document_blocks: dict[int, list[LayoutBlock]],
+        figures_dir: Optional[str | Path] = None,
     ) -> dict[int, list[ParsedBlock]]:
         """Processes all pages of a document into structured ParsedBlocks."""
         return {
-            page.page_num: self.parse_page(page, ordered_document_blocks.get(page.page_num, []))
+            page.page_num: self.parse_page(
+                page,
+                ordered_document_blocks.get(page.page_num, []),
+                figures_dir=figures_dir,
+            )
             for page in pages
         }
 
