@@ -10,3 +10,6 @@ data/
 *.safetensors
 .env
 models/
+outputs/
+.pytest_cache/
+*.egg-info/

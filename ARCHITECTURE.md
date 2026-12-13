@@ -88,10 +88,13 @@ $$s_i^* = \arg\max_{s_i \in S} \frac{\text{Area}(w_j \cap s_i)}{\text{Area}(w_j)
 
 Grid intersections $(r, c)$ are then compiled into a valid HTML `<table>` DOM tree preserving `rowspan` and `colspan` attributes.
 
-### 3. Mathematical Formula Decoding
-Blocks classified as `Formula` are encoded via a Vision Transformer patch embedding $Z_0$ and decoded auto-regressively into LaTeX token sequences $y = (y_1, \dots, y_L)$:
+### 3. Mathematical Formula Decoding *(Roadmap)*
+Blocks classified as `Formula` are designed to be encoded via a Vision Transformer patch embedding $Z_0$ and decoded auto-regressively into LaTeX token sequences $y = (y_1, \dots, y_L)$:
 
 $$\mathcal{L}_{\text{LaTeX}} = -\sum_{t=1}^{L} \log P(y_t \mid y_{<t}, Z_{\text{enc}})$$
+
+> [!NOTE]
+> The current implementation in `src/tables/content_router.py` routes `Formula` blocks through native PDF word spans / PaddleOCR text extraction and wraps the output in `$$...$$` Markdown delimiters until a dedicated ViT LaTeX decoder is integrated.
 
 ---
 
